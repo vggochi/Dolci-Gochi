@@ -96,6 +96,36 @@ app.patch('/api/admin/produtos/:id',async(req,res)=>{
  if(!rows.length)return res.sendStatus(404);res.json(rows[0]);
 });
 
+
+app.post('/api/admin/produtos',async(req,res)=>{
+ const b=req.body||{};
+ if(!txt(b.nome,150)||!uuid(b.categoria_id)||!(b.preco===null||(Number.isFinite(b.preco)&&b.preco>=0&&b.preco<=999999)))return res.sendStatus(400);
+ const rows=await write('dolci_produtos','POST',{nome:b.nome,categoria_id:b.categoria_id,preco:b.preco,ativo:false});
+ res.status(201).json(rows[0]);
+});
+app.get('/api/admin/categorias',async(req,res)=>res.json(await db('dolci_categorias?select=id,nome&order=nome')));
+app.patch('/api/admin/pedidos/:id',async(req,res)=>{
+ if(!uuid(req.params.id))return res.sendStatus(400);
+ const b=req.body||{},d={};
+ if('pagamento_status' in b){if(!['pendente','pago','estornado'].includes(b.pagamento_status))return res.sendStatus(400);d.pagamento_status=b.pagamento_status;}
+ if('taxa_entrega' in b){if(b.taxa_entrega!==null&&(!Number.isFinite(b.taxa_entrega)||b.taxa_entrega<0||b.taxa_entrega>99999))return res.sendStatus(400);d.taxa_entrega=b.taxa_entrega;}
+ if(!Object.keys(d).length)return res.sendStatus(400);
+ const rows=await write('dolci_pedidos?id=eq.'+req.params.id,'PATCH',d);
+ if(!rows.length)return res.sendStatus(404);res.json(rows[0]);
+});
+app.post('/api/auth/login',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
+ const {email,senha}=req.body||{};
+ if(!txt(email,254)||!txt(senha,256))return res.sendStatus(400);
+ const pk=process.env.SUPABASE_PUBLISHABLE_KEY;
+ if(!pk)return res.status(503).json({erro:'Autenticação não configurada'});
+ const r=await fetch(new URL('/auth/v1/token?grant_type=password',url),{method:'POST',headers:{apikey:pk,'Content-Type':'application/json'},body:JSON.stringify({email,password:senha}),signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return res.status(401).json({erro:'Credenciais inválidas'});
+ const d=await r.json();
+ const profiles=await db('dolci_perfis?select=administrador&usuario_id=eq.'+d.user.id);
+ if(profiles[0]?.administrador!==true)return res.sendStatus(403);
+ res.set('Cache-Control','no-store').json({access_token:d.access_token,expires_in:d.expires_in});
+});
+
 app.use((err,req,res,next)=>{console.error('API error',err.name);res.status(500).json({erro:'Erro interno'});});
 if(!process.env.VERCEL)app.listen(Number(process.env.PORT||3000));
 export default app;
