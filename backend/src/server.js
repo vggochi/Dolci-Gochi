@@ -1,8 +1,10 @@
+import {fileURLToPath} from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
 const app=express();
 app.use(helmet());
+app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
 const url=process.env.SUPABASE_URL;
