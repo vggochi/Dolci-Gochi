@@ -3,7 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
 const app=express();
-app.use(helmet());
+app.use(helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],imgSrc:["'self'","data:","https://raw.githubusercontent.com"],mediaSrc:["'self'","data:","blob:"],connectSrc:["'self'"]}}}));
 app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
