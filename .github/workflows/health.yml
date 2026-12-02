@@ -1,0 +1,21 @@
+name: API health monitoring
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *'
+permissions:
+  contents: read
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check API
+        env:
+          API_URL: ${{ vars.DOLCI_API_URL }}
+        run: |
+          if [ -z "$API_URL" ]; then
+            echo "::notice::Configure DOLCI_API_URL before enabling monitoring."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 90 --retry 2 "${API_URL%/}/api/health"
