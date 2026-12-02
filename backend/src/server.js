@@ -60,6 +60,42 @@ app.post('/api/pedidos',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
  res.status(201).json({codigo:p.codigo,subtotal:p.subtotal,status:'aguardando_confirmacao',whatsapp_url:'https://wa.me/'+numero+'?text='+encodeURIComponent(msg)});
 });
 
+
+async function admin(req,res,next){
+ const token=req.headers.authorization;
+ if(!token||!/^Bearer [^\s]+$/.test(token))return res.status(401).json({erro:'Autenticação necessária'});
+ const r=await fetch(new URL('/auth/v1/user',url),{headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY||key,Authorization:token},signal:AbortSignal.timeout(8000)});
+ if(!r.ok)return res.status(401).json({erro:'Sessão inválida'});
+ const u=await r.json();
+ if(!uuid(u.id))return res.sendStatus(401);
+ const profiles=await db('dolci_perfis?select=administrador&usuario_id=eq.'+u.id);
+ if(profiles[0]?.administrador!==true)return res.status(403).json({erro:'Acesso restrito'});
+ res.set('Cache-Control','no-store');next();
+}
+async function write(path,method,body){
+ const r=await fetch(new URL('/rest/v1/'+path,url),{method,headers:{apikey:key,'Content-Type':'application/json',Prefer:'return=representation',...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
+ if(!r.ok)throw new Error('Database write failed');
+ return r.json();
+}
+app.use('/api/admin',admin);
+app.get('/api/admin/produtos',async(req,res)=>res.json(await db('dolci_produtos?select=*,dolci_imagens_produtos(*),dolci_variacoes_produtos(*)&order=nome')));
+app.get('/api/admin/pedidos',async(req,res)=>res.json(await db('dolci_pedidos?select=*,dolci_itens_pedido(*)&order=criado_em.desc&limit=100')));
+app.get('/api/admin/dashboard',async(req,res)=>{
+ const [produtos,pedidos]=await Promise.all([db('dolci_produtos?select=id,ativo,preco&limit=1000'),db('dolci_pedidos?select=id,status,subtotal&order=criado_em.desc&limit=100')]);
+ res.json({produtos:produtos.length,ativos:produtos.filter(p=>p.ativo).length,sem_preco:produtos.filter(p=>p.preco===null).length,pedidos_recentes:pedidos.length,aguardando:pedidos.filter(p=>p.status==='aguardando_confirmacao').length});
+});
+app.patch('/api/admin/produtos/:id',async(req,res)=>{
+ if(!uuid(req.params.id))return res.sendStatus(400);
+ const b=req.body||{}, d={};
+ for(const k of ['nome','descricao','peso_volume','ingredientes','alergenicos'])if(k in b){if(!optional(b[k],k==='nome'?150:4000)||(k==='nome'&&!txt(b[k],150)))return res.sendStatus(400);d[k]=b[k];}
+ for(const k of ['ativo','destaque','sazonal'])if(k in b){if(typeof b[k]!=='boolean')return res.sendStatus(400);d[k]=b[k];}
+ if('preco' in b){if(b.preco!==null&&(!Number.isFinite(b.preco)||b.preco<0||b.preco>999999))return res.sendStatus(400);d.preco=b.preco;}
+ if('estoque' in b){if(b.estoque!==null&&(!Number.isInteger(b.estoque)||b.estoque<0||b.estoque>100000))return res.sendStatus(400);d.estoque=b.estoque;}
+ if(!Object.keys(d).length)return res.sendStatus(400);
+ const rows=await write('dolci_produtos?id=eq.'+req.params.id,'PATCH',d);
+ if(!rows.length)return res.sendStatus(404);res.json(rows[0]);
+});
+
 app.use((err,req,res,next)=>{console.error('API error',err.name);res.status(500).json({erro:'Erro interno'});});
 if(!process.env.VERCEL)app.listen(Number(process.env.PORT||3000));
 export default app;
