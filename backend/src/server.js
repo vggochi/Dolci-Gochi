@@ -26,6 +26,40 @@ app.get('/api/produtos/:id',async(req,res)=>{
  if(!rows.length)return res.status(404).json({erro:'Produto não encontrado'});
  res.json(rows[0]);
 });
+
+const uuid=s=>typeof s==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s);
+const txt=(s,max=200)=>typeof s==='string'&&s.trim().length>0&&s.length<=max;
+const optional=(s,max)=>s==null||s===''||txt(s,max);
+app.get('/api/cep/:cep',async(req,res)=>{
+ const cep=req.params.cep.replace(/-/g,'');
+ if(!/^\d{8}$/.test(cep))return res.status(400).json({erro:'CEP inválido'});
+ const r=await fetch('https://viacep.com.br/ws/'+cep+'/json/',{signal:AbortSignal.timeout(5000)});
+ if(!r.ok)return res.status(502).json({erro:'Consulta indisponível'});
+ const d=await r.json();
+ if(d.erro)return res.status(404).json({erro:'CEP não encontrado'});
+ res.json({cep:d.cep,rua:d.logradouro,bairro:d.bairro,cidade:d.localidade,uf:d.uf});
+});
+app.get('/api/agenda',async(req,res)=>res.json(await db('dolci_agenda?select=data,disponivel&data=gte.'+new Date().toISOString().slice(0,10)+'&order=data&limit=90')));
+app.post('/api/pedidos',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
+ const b=req.body||{}, a=b.endereco;
+ const invalid=()=>res.status(400).json({erro:'Confira os dados da encomenda'});
+ if(!txt(b.nome_cliente,120)||!optional(b.telefone,25)||!['entrega','retirada'].includes(b.recebimento)||!optional(b.observacoes,500)||!['pix','dinheiro','cartao','a_combinar'].includes(b.preferencia_pagamento)||!Array.isArray(b.itens)||b.itens.length<1||b.itens.length>30)return invalid();
+ if(b.recebimento==='entrega'&&(!a||!['rua','numero','bairro','cidade','uf','cep'].every(k=>txt(a[k],120))||! /^\d{5}-?\d{3}$/.test(a.cep)||!optional(a.complemento,150)||!optional(a.referencia,150)))return invalid();
+ if(b.data_desejada!=null&&(!/^\d{4}-\d{2}-\d{2}$/.test(b.data_desejada)||b.data_desejada<new Date().toISOString().slice(0,10)))return invalid();
+ if(b.horario_desejado!=null&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.horario_desejado))return invalid();
+ if(b.itens.some(i=>!i||!uuid(i.produto_id)||(i.variacao_id!=null&&!uuid(i.variacao_id))||!Number.isInteger(i.quantidade)||i.quantidade<1||i.quantidade>100||!optional(i.observacoes,300)))return invalid();
+ if(new Set(b.itens.map(i=>i.produto_id)).size!==b.itens.length)return res.status(400).json({erro:'Agrupe as quantidades de cada produto'});
+ const numero=process.env.WHATSAPP_NUMBER;
+ if(!/^\d{10,15}$/.test(numero||''))return res.status(503).json({erro:'WhatsApp não configurado'});
+ const d={nome_cliente:b.nome_cliente,telefone:b.telefone||null,recebimento:b.recebimento,endereco:b.recebimento==='entrega'?Object.fromEntries(['cep','rua','numero','bairro','cidade','uf','complemento','referencia'].map(k=>[k,a[k]||''])):null,data_desejada:b.data_desejada||null,horario_desejado:b.horario_desejado||null,observacoes:b.observacoes||null,preferencia_pagamento:b.preferencia_pagamento,itens:b.itens.map(i=>({produto_id:i.produto_id,variacao_id:i.variacao_id||null,quantidade:i.quantidade,observacoes:i.observacoes||null}))};
+ if(!url||!key)return res.status(503).json({erro:'Banco indisponível'});
+ const r=await fetch(new URL('/rest/v1/rpc/dolci_criar_pedido',url),{method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},body:JSON.stringify({d}),signal:AbortSignal.timeout(10000)});
+ if(!r.ok)return res.status(r.status>=500?503:422).json({erro:'Não foi possível registrar a encomenda. Confira disponibilidade e preços.'});
+ const p=await r.json(), brl=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ const msg=['Olá, Dolcigochi! Gostaria de confirmar minha encomenda #'+p.codigo,'Cliente: '+d.nome_cliente,...p.itens.map(i=>i.quantidade+'x '+i.nome+' — '+brl(i.subtotal)+'\n'+Object.values(i.especificacoes||{}).filter(Boolean).join(' / ')+(i.observacoes?'\nObs: '+i.observacoes:'')),'Subtotal: '+brl(p.subtotal),'Recebimento: '+d.recebimento,...(d.endereco?[Object.values(d.endereco).filter(Boolean).join(', '),'Taxa de entrega: a combinar']:[]),'Data: '+(d.data_desejada||'a combinar'),'Horário: '+(d.horario_desejado||'a combinar'),'Pagamento: '+d.preferencia_pagamento,'Observações: '+(d.observacoes||'nenhuma'),'Aguardo confirmação!'].join('\n');
+ res.status(201).json({codigo:p.codigo,subtotal:p.subtotal,status:'aguardando_confirmacao',whatsapp_url:'https://wa.me/'+numero+'?text='+encodeURIComponent(msg)});
+});
+
 app.use((err,req,res,next)=>{console.error('API error',err.name);res.status(500).json({erro:'Erro interno'});});
 if(!process.env.VERCEL)app.listen(Number(process.env.PORT||3000));
 export default app;
