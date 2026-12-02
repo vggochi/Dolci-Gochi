@@ -1,0 +1,167 @@
+[
+  {
+    "produto": "Cookies Natalinos",
+    "arquivo": "catalogo/cookies-natalinos-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Guirlanda de Brownie",
+    "arquivo": "catalogo/guirlanda-de-brownie-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Chocotone no Pote Dois Amores",
+    "arquivo": "catalogo/chocotone-no-pote-dois-amores-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Torta Cookie",
+    "arquivo": "catalogo/torta-cookie-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Coxinhas de Brigadeiro e Ninho com Nutella",
+    "arquivo": "catalogo/coxinhas-de-brigadeiro-e-ninho-com-nutella-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Brownies",
+    "arquivo": "catalogo/brownies-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Cookies Clássicos",
+    "arquivo": "catalogo/cookies-classicos-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Cookie de Kinder Bueno",
+    "arquivo": "catalogo/cookie-de-kinder-bueno-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Cookie de Kit Kat",
+    "arquivo": "catalogo/cookie-de-kit-kat-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Cookie de Oreo com Nutella",
+    "arquivo": "catalogo/cookie-de-oreo-com-nutella-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Coxinha de Morango Ferrero Rocher",
+    "arquivo": "catalogo/coxinha-de-morango-ferrero-rocher-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Coxinha de Morango com Brigadeiro",
+    "arquivo": "catalogo/coxinha-de-morango-com-brigadeiro-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Bombom de Morango",
+    "arquivo": "catalogo/bombom-de-morango-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Brownie de Morango",
+    "arquivo": "catalogo/brownie-de-morango-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Brownie de Maracujá",
+    "arquivo": "catalogo/brownie-de-maracuja-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Brownie de Brigadeiro de Cacau",
+    "arquivo": "catalogo/brownie-de-brigadeiro-de-cacau-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Copo da Felicidade de Nutella",
+    "arquivo": "catalogo/copo-da-felicidade-de-nutella-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Copo da Felicidade de Ninho com Morango",
+    "arquivo": "catalogo/copo-da-felicidade-de-ninho-com-morango-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Copo da Felicidade Trufado de Maracujá",
+    "arquivo": "catalogo/copo-da-felicidade-trufado-de-maracuja-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Copo da Felicidade: Brigadeiro, Ninho, Brownie e Morango",
+    "arquivo": "catalogo/copo-da-felicidade-brigadeiro-ninho-brownie-e-morango-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Panetone de Brigadeiro",
+    "arquivo": "catalogo/panetone-de-brigadeiro-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Panetone de Brigadeiro",
+    "arquivo": "catalogo/panetone-de-brigadeiro-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Panetone de Morango",
+    "arquivo": "catalogo/panetone-de-morango-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Panetone de Morango",
+    "arquivo": "catalogo/panetone-de-morango-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Ninho com Oreo",
+    "arquivo": "catalogo/ninho-com-oreo-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Ninho com Oreo",
+    "arquivo": "catalogo/ninho-com-oreo-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Kinder Bueno",
+    "arquivo": "catalogo/kinder-bueno-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Kinder Bueno",
+    "arquivo": "catalogo/kinder-bueno-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Ferrero Rocher",
+    "arquivo": "catalogo/ferrero-rocher-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Ferrero Rocher",
+    "arquivo": "catalogo/ferrero-rocher-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Ninho com Nutella",
+    "arquivo": "catalogo/ninho-com-nutella-1.jpg",
+    "ordem": 0
+  },
+  {
+    "produto": "Ninho com Nutella",
+    "arquivo": "catalogo/ninho-com-nutella-2.jpg",
+    "ordem": 1
+  },
+  {
+    "produto": "Brownietone",
+    "arquivo": "catalogo/brownietone-1.jpg",
+    "ordem": 0
+  }
+]
