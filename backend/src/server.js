@@ -1,3 +1,4 @@
+import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
@@ -105,18 +106,32 @@ app.post('/api/admin/produtos',async(req,res)=>{
  const rows=await write('dolci_produtos','POST',{nome:b.nome,categoria_id:b.categoria_id,preco:b.preco,ativo:false});
  res.status(201).json(rows[0]);
 });
-app.post('/api/admin/produtos/:id/imagens',async(req,res)=>{
- if(!uuid(req.params.id))return res.sendStatus(400);
- const image=req.body?.url;
- if(!txt(image,2000))return res.sendStatus(400);
- let parsed;try{parsed=new URL(image)}catch{return res.sendStatus(400)}
- if(parsed.protocol!=='https:'||parsed.username||parsed.password)return res.sendStatus(400);
+app.post('/api/admin/produtos/:id/imagens',express.raw({type:['image/png','image/jpeg'],limit:'5mb'}),async(req,res)=>{
+ if(!uuid(req.params.id)||!Buffer.isBuffer(req.body))return res.sendStatus(400);
+ const mime=req.get('content-type'), bytes=req.body;
+ const png=mime==='image/png'&&bytes.length>24&&bytes.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]));
+ const jpg=mime==='image/jpeg'&&bytes.length>4&&bytes[0]===255&&bytes[1]===216&&bytes[2]===255&&bytes[bytes.length-2]===255&&bytes[bytes.length-1]===217;
+ if(!png&&!jpg)return res.status(400).json({erro:'Imagem PNG ou JPG inválida'});
  const products=await db('dolci_produtos?select=id&id=eq.'+req.params.id);
  if(!products.length)return res.sendStatus(404);
- const images=await db('dolci_imagens_produtos?select=id,url,ordem&produto_id=eq.'+req.params.id+'&order=ordem.desc');
- if(images.some(i=>i.url===parsed.href))return res.json({ok:true});
- const rows=await write('dolci_imagens_produtos','POST',{produto_id:req.params.id,url:parsed.href,ordem:images.length?Number(images[0].ordem)+1:0});
- res.status(201).json(rows[0]);
+ const headers={apikey:key,...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})};
+ const bucket='dolci-produtos';
+ const storage=(path,opts={})=>fetch(new URL('/storage/v1/'+path,url),{...opts,headers:{...headers,...opts.headers},signal:AbortSignal.timeout(20000)});
+ let check=await storage('bucket/'+bucket);
+ if(check.status===404||check.status===400){
+  await storage('bucket',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:bucket,name:bucket,public:true,file_size_limit:5242880,allowed_mime_types:['image/png','image/jpeg']})});
+  check=await storage('bucket/'+bucket);
+ }
+ if(!check.ok)throw Error('Storage unavailable');
+ const config=await check.json();if(config.public!==true)throw Error('Bucket must be public');
+ const object=req.params.id+'/'+randomUUID()+'.'+(png?'png':'jpg');
+ const upload=await storage('object/'+bucket+'/'+object,{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
+ if(!upload.ok)throw Error('Image upload failed');
+ try{
+  const images=await db('dolci_imagens_produtos?select=ordem&produto_id=eq.'+req.params.id+'&order=ordem.desc&limit=1');
+  const rows=await write('dolci_imagens_produtos','POST',{produto_id:req.params.id,url:new URL('/storage/v1/object/public/'+bucket+'/'+object,url).href,ordem:images.length?Number(images[0].ordem)+1:0});
+  res.status(201).json(rows[0]);
+ }catch(e){await storage('object/'+bucket+'/'+object,{method:'DELETE'}).catch(()=>{});throw e}
 });
 app.get('/api/admin/categorias',async(req,res)=>res.json(await db('dolci_categorias?select=id,nome&order=nome')));
 app.patch('/api/admin/pedidos/:id',async(req,res)=>{
