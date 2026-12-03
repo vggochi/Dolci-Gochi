@@ -137,6 +137,7 @@ app.get('/api/admin/categorias',async(req,res)=>res.json(await db('dolci_categor
 app.patch('/api/admin/pedidos/:id',async(req,res)=>{
  if(!uuid(req.params.id))return res.sendStatus(400);
  const b=req.body||{},d={};
+ if('status' in b){if(!['aguardando_confirmacao','confirmado','em_producao','pronto','saiu_para_entrega','concluido','cancelado'].includes(b.status))return res.sendStatus(400);d.status=b.status;}
  if('pagamento_status' in b){if(!['pendente','pago','estornado'].includes(b.pagamento_status))return res.sendStatus(400);d.pagamento_status=b.pagamento_status;}
  if('taxa_entrega' in b){if(b.taxa_entrega!==null&&(!Number.isFinite(b.taxa_entrega)||b.taxa_entrega<0||b.taxa_entrega>99999))return res.sendStatus(400);d.taxa_entrega=b.taxa_entrega;}
  if(!Object.keys(d).length)return res.sendStatus(400);
