@@ -3,7 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
 const app=express();
-app.use(helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],imgSrc:["'self'","data:","https://raw.githubusercontent.com"],mediaSrc:["'self'","data:","blob:"],connectSrc:["'self'"]}}}));
+app.use(helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],imgSrc:["'self'","data:","https:"],mediaSrc:["'self'","data:","blob:"],connectSrc:["'self'"]}}}));
 app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
@@ -103,6 +103,19 @@ app.post('/api/admin/produtos',async(req,res)=>{
  const b=req.body||{};
  if(!txt(b.nome,150)||!uuid(b.categoria_id)||!(b.preco===null||(Number.isFinite(b.preco)&&b.preco>=0&&b.preco<=999999)))return res.sendStatus(400);
  const rows=await write('dolci_produtos','POST',{nome:b.nome,categoria_id:b.categoria_id,preco:b.preco,ativo:false});
+ res.status(201).json(rows[0]);
+});
+app.post('/api/admin/produtos/:id/imagens',async(req,res)=>{
+ if(!uuid(req.params.id))return res.sendStatus(400);
+ const image=req.body?.url;
+ if(!txt(image,2000))return res.sendStatus(400);
+ let parsed;try{parsed=new URL(image)}catch{return res.sendStatus(400)}
+ if(parsed.protocol!=='https:'||parsed.username||parsed.password)return res.sendStatus(400);
+ const products=await db('dolci_produtos?select=id&id=eq.'+req.params.id);
+ if(!products.length)return res.sendStatus(404);
+ const images=await db('dolci_imagens_produtos?select=id,url,ordem&produto_id=eq.'+req.params.id+'&order=ordem.desc');
+ if(images.some(i=>i.url===parsed.href))return res.json({ok:true});
+ const rows=await write('dolci_imagens_produtos','POST',{produto_id:req.params.id,url:parsed.href,ordem:images.length?Number(images[0].ordem)+1:0});
  res.status(201).json(rows[0]);
 });
 app.get('/api/admin/categorias',async(req,res)=>res.json(await db('dolci_categorias?select=id,nome&order=nome')));
