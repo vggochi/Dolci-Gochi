@@ -8,10 +8,10 @@ no Render. Use uma chave publicável ou a chave legada `anon` em
 
 ## Supabase
 
-A migração em `supabase/migrations` exige o esquema Dolci existente e a
+As migrações em `supabase/migrations` exigem o esquema Dolci existente e a
 publicação `supabase_realtime` do Supabase. Os três primeiros registros Dolci
 no histórico do projeto são `dolci_gochi_initial`, `dolci_catalogo_preco_consulta`
-e `dolci_checkout_atomico`. Aplique a migração operacional antes de publicar
+e `dolci_checkout_atomico`. Aplique as migrações em ordem antes de publicar
 o backend. Os usuários do painel são validados pelo Supabase Auth e precisam
 de um perfil com `dolci_perfis.administrador = true`.
 
