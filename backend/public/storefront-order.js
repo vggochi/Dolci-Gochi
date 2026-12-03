@@ -1,3 +1,4 @@
+import { storefrontFetch } from './storefront-api.js';
 import { available, element, getProducts, money, normalize } from './storefront-catalog.js';
 
 const storageKey = 'dolci-cart-v2';
@@ -134,7 +135,7 @@ async function openOrder(product = null) {
   dialog.showModal();
 
   try {
-    const response = await fetch('/api/agenda', { cache: 'no-store' });
+    const response = await storefrontFetch('/api/agenda', { cache: 'no-store' });
     if (!response.ok) return;
     const days = await response.json();
     if (opening !== orderOpen) return;
@@ -156,7 +157,7 @@ async function findCep() {
   button.disabled = true;
   orderStatus.textContent = '';
   try {
-    const response = await fetch('/api/cep/' + encodeURIComponent(cep.value));
+    const response = await storefrontFetch('/api/cep/' + encodeURIComponent(cep.value));
     if (!response.ok) throw Error();
     const address = await response.json();
     for (const key of ['rua', 'bairro', 'cidade', 'uf']) form.elements[key].value = address[key] || '';
@@ -194,7 +195,7 @@ async function placeOrder(event) {
     const endereco = data.recebimento === 'entrega'
       ? Object.fromEntries(['cep', 'rua', 'numero', 'bairro', 'cidade', 'uf', 'complemento', 'referencia'].map(key => [key, data[key] || '']))
       : null;
-    const response = await fetch('/api/pedidos', {
+    const response = await storefrontFetch('/api/pedidos', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

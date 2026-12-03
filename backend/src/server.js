@@ -7,6 +7,7 @@ import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
 import {businessDate, validDate, validTime} from './dates.js';
 import {installDolciFeatures} from './admin-features.js';
+import {storefrontFonts} from './storefront-fonts.js';
 
 const app = express();
 const url = process.env.SUPABASE_URL;
@@ -39,12 +40,6 @@ app.get(['/', '/index.html'], (_req, res) => {
 app.get('/marca.png', (_req, res) => res.sendFile(logoPath, { maxAge: '1h' }));
 
 const require = createRequire(import.meta.url);
-const storefrontFonts = {
- 'lora.woff2': '@fontsource/lora/files/lora-latin-500-normal.woff2',
- 'lora-italico.woff2': '@fontsource/lora/files/lora-latin-500-italic.woff2',
- 'source-sans.woff2': '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2',
- 'source-sans-forte.woff2': '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff2'
-};
 app.get('/fontes/:file', (req, res) => {
  const file = req.params.file;
  if (!Object.hasOwn(storefrontFonts, file)) return res.sendStatus(404);
@@ -54,6 +49,22 @@ app.get('/supabase-browser.js', (_req, res) => {
  res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'), { maxAge: '1h' });
 });
 app.use(express.static(publicPath));
+const storefrontOrigin = process.env.PUBLIC_STOREFRONT_ORIGIN;
+if (storefrontOrigin) {
+ app.use('/api', (req, res, next) => {
+  const method = req.method === 'OPTIONS' ? req.get('Access-Control-Request-Method') : req.method;
+  const readable = method === 'GET' && (
+   ['/produtos', '/tema', '/agenda'].includes(req.path) || /^\/cep\/[0-9-]+$/.test(req.path)
+  );
+  if (!readable && !(method === 'POST' && req.path === '/pedidos')) return next();
+  res.vary('Origin');
+  if (req.get('Origin') !== storefrontOrigin) return next();
+  res.set('Access-Control-Allow-Origin', storefrontOrigin);
+  if (req.method !== 'OPTIONS') return next();
+  res.set('Access-Control-Allow-Methods', method).set('Access-Control-Allow-Headers', 'Content-Type');
+  res.sendStatus(204);
+ });
+}
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
 

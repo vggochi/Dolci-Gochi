@@ -1,3 +1,5 @@
+import { storefrontData, storefrontFetch } from './storefront-api.js';
+
 export const photos = {
   "Cookies Natalinos": [
     "cookies-natalinos-1.jpg"
@@ -143,7 +145,7 @@ export const normalize = value => String(value ?? '').normalize('NFD')
   .replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
 export const money = value => Number(value).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-export const available = product => product.preco != null && product.estoque !== 0;
+export const available = product => !product.previewOnly && product.preco != null && product.estoque !== 0;
 
 const staticPhotos = new Set(Object.values(photos).flat());
 const byOriginalName = new Map(Object.entries(photos).map(([name, files]) => [normalize(name), files]));
@@ -256,7 +258,9 @@ function card(product, actions) {
   details.append(element('span', product.preco == null ? 'Preço sob consulta' : money(product.preco), 'product-price'));
   const weight = productWeight(product);
   if (weight) details.append(element('span', weight, 'product-weight'));
-  const label = available(product) ? 'Adicionar ao carrinho' : 'Indisponível para encomenda';
+  const label = product.previewOnly
+    ? 'Aguardando confirmação'
+    : available(product) ? 'Adicionar ao carrinho' : 'Indisponível para encomenda';
   const button = element('button', label, 'btn btn-outline add-cart');
   button.type = 'button';
   button.disabled = !available(product);
@@ -294,7 +298,7 @@ function filter() {
 }
 
 export async function getProducts() {
-  if (!pending) pending = fetch('/api/produtos', { cache: 'no-store' }).then(async response => {
+  if (!pending) pending = storefrontFetch('/api/produtos', { cache: 'no-store' }).then(async response => {
     if (!response.ok) throw Error('Não foi possível consultar o cardápio. Tente novamente em instantes.');
     return response.json();
   }).finally(() => { pending = undefined; });
@@ -302,27 +306,37 @@ export async function getProducts() {
 }
 
 export function mountCatalog(actions) {
+  let retries = 0, retryTimer;
+  const render = (products) => {
+    const next = JSON.stringify(products);
+    if (next === signature) return;
+    for (const product of [...panetones.children, ...doces.children]) reveal.unobserve(product);
+    const seasonal = [], other = [];
+    for (const product of products) {
+      const isPanetone = normalize(product.dolci_categorias?.nome) === 'panetones'
+        || (!product.dolci_categorias && photos[product.nome]?.length > 1);
+      (isPanetone ? seasonal : other).push(card(product, actions));
+    }
+    panetones.replaceChildren(...seasonal);
+    doces.replaceChildren(...other);
+    signature = next;
+    filter();
+    actions.onUpdate(products);
+  };
+
   const refresh = async () => {
     try {
       const products = await getProducts();
-      const next = JSON.stringify(products);
-      if (next !== signature) {
-        for (const product of [...panetones.children, ...doces.children]) reveal.unobserve(product);
-        const seasonal = [], other = [];
-        for (const product of products) {
-          const isPanetone = normalize(product.dolci_categorias?.nome) === 'panetones'
-            || (!product.dolci_categorias && photos[product.nome]?.length > 1);
-          (isPanetone ? seasonal : other).push(card(product, actions));
-        }
-        panetones.replaceChildren(...seasonal);
-        doces.replaceChildren(...other);
-        signature = next;
-        filter();
-        actions.onUpdate(products);
-      }
+      clearTimeout(retryTimer);
+      render(products);
       status.textContent = products.length ? '' : 'Nenhum doce está disponível no momento.';
     } catch {
       status.textContent = 'Não foi possível atualizar o cardápio. Tente novamente ou fale com a loja pelo WhatsApp.';
+      if (storefrontData && retries < 3 && !document.hidden) {
+        retries++;
+        clearTimeout(retryTimer);
+        retryTimer = setTimeout(refresh, 8000);
+      }
     }
   };
 
@@ -339,7 +353,12 @@ export function mountCatalog(actions) {
       filter();
     });
   }
-  filter();
+  if (storefrontData?.catalog.length) {
+    render(storefrontData.catalog.map(product => ({ ...product, previewOnly: true })));
+    status.textContent = 'Confirmando preços e disponibilidade…';
+  } else {
+    filter();
+  }
   refresh();
   setInterval(() => { if (!document.hidden) refresh(); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

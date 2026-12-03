@@ -6,6 +6,27 @@ execute `npm ci` e `npm start`. Configure as variáveis de `.env.example`
 no Render. Use uma chave publicável ou a chave legada `anon` em
 `SUPABASE_PUBLISHABLE_KEY`. Guarde `SUPABASE_SECRET_KEY` somente no servidor.
 
+## Vitrine estática no Render
+
+Crie um **Static Site** a partir de `render-storefront.yaml` ou use estas
+configurações no painel do Render:
+
+| Configuração | Valor |
+| --- | --- |
+| Root Directory | `backend` |
+| Build Command | `npm ci && npm run build:storefront` |
+| Publish Directory | `dist-storefront` |
+
+No serviço web da API, defina `PUBLIC_STOREFRONT_ORIGIN` com a origem HTTPS
+do Static Site, sem barra final. A origem padrão da API no build estático é
+`https://dolci-gochi.onrender.com`. Se mudar, ajuste
+`STOREFRONT_API_URL` no build e a origem autorizada no cabeçalho
+`Content-Security-Policy` do Static Site.
+
+A vitrine mostra uma cópia pública do cardápio até validar preços e
+disponibilidade na API. O servidor recebe encomendas após essa validação.
+O painel administrativo continua no serviço web, em `/admin.html`.
+
 ## Supabase
 
 As migrações em `supabase/migrations` exigem o esquema Dolci existente e a

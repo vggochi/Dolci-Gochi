@@ -246,7 +246,9 @@ function fillProduct(product, canPurchase) {
   weight.textContent = productWeight(product) || '';
   weight.hidden = !weight.textContent;
   buy.disabled = add.disabled = !canPurchase;
-  feedback.textContent = canPurchase ? '' : 'Indisponível para encomenda no momento.';
+  feedback.textContent = product.previewOnly
+    ? 'Aguarde a confirmação do preço e da disponibilidade.'
+    : canPurchase ? '' : 'Indisponível para encomenda no momento.';
   updateFavoriteButton(favorite, product.id, product.nome);
 }
 

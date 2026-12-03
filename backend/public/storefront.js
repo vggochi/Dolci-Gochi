@@ -1,3 +1,4 @@
+import { storefrontData, storefrontFetch } from './storefront-api.js';
 import { element, mountCatalog, slides } from './storefront-catalog.js';
 import { addToCart } from './storefront-order.js';
 import { favoriteButton, openProduct, updateProducts } from './storefront-product.js';
@@ -147,18 +148,21 @@ function syncSnow() {
   }
 }
 
+function applyTheme(natal) {
+  seasonal = natal;
+  root.dataset.natal = natal ? 'on' : 'off';
+  for (const [node, festive] of seasonalLabels) node.textContent = natal ? festive : node.dataset.anoInteiro;
+  syncSnow();
+}
+
 async function refreshTheme() {
   if (themeRequest) return;
-  themeRequest = fetch('/api/tema', { cache: 'no-store' });
+  themeRequest = storefrontFetch('/api/tema', { cache: 'no-store' });
   try {
     const response = await themeRequest;
     if (!response.ok) return;
     const { natal } = await response.json();
-    if (typeof natal !== 'boolean') return;
-    seasonal = natal;
-    root.dataset.natal = natal ? 'on' : 'off';
-    for (const [node, festive] of seasonalLabels) node.textContent = natal ? festive : node.dataset.anoInteiro;
-    syncSnow();
+    if (typeof natal === 'boolean') applyTheme(natal);
   } catch {
     // Em caso de interrupção, mantém o tema exibido na página.
   } finally {
@@ -294,6 +298,7 @@ document.getElementById('review-send').addEventListener('click', () => {
 
 setPauseButton();
 syncGallery();
-syncSnow();
+if (storefrontData) applyTheme(storefrontData.natal);
+else syncSnow();
 refreshTheme();
 mountCatalog({ onAdd: addToCart, onDetails: openProduct, onUpdate: updateProducts, favoriteButton });

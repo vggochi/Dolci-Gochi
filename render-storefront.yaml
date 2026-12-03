@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: dolci-gochi-loja
+    runtime: static
+    rootDir: backend
+    buildCommand: npm ci && npm run build:storefront
+    staticPublishPath: ./dist-storefront
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: data:; font-src 'self'; connect-src 'self' https://dolci-gochi.onrender.com; media-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
