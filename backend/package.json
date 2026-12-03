@@ -5,14 +5,16 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js"
+    "check": "node --check src/server.js && node --check src/admin-features.js && node --check src/backup.js && node --check src/report.js && node --check public/admin.js && node --check public/admin-catalog.js && node --check public/storefront.js && node --check scripts/restore-backup.js"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@supabase/supabase-js": "2.120.0",
     "express": "5.1.0",
+    "express-rate-limit": "8.7.5",
     "helmet": "8.1.0",
-    "express-rate-limit": "8.1.0"
+    "pdfkit": "0.21.0"
   }
 }

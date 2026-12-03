@@ -1,25 +1,93 @@
 import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
+import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import express from 'express';
 import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
-const app=express();
-app.use(helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],imgSrc:["'self'","data:","https:"],mediaSrc:["'self'","data:","blob:"],connectSrc:["'self'"]}}}));
-app.get(['/', '/index.html'],async(req,res)=>{const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');res.set('Cache-Control','no-cache').type('html').send(html.replace('</body>','<script src="/catalog-sync.js" defer></script></body>'));});
+import {businessDate, validDate, validTime} from './dates.js';
+import {installDolciFeatures} from './admin-features.js';
+
+const app = express();
+const url = process.env.SUPABASE_URL;
+const key = process.env.SUPABASE_SECRET_KEY;
+const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY;
+const realtimeOrigin = url && new URL(url).origin.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:');
+function browserKey(value) {
+ if (value?.startsWith('sb_publishable_')) return value;
+ try {
+  if (JSON.parse(Buffer.from(value.split('.')[1], 'base64url')).role === 'anon') return value;
+ } catch {
+  // Only a verified publishable key shape is returned to the browser.
+ }
+}
+const realtimeKey = browserKey(publishableKey);
+if (process.env.RENDER) app.set('trust proxy', 1);
+app.use(helmet({contentSecurityPolicy:{directives:{
+ scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],
+ imgSrc:["'self'","data:","https:"],mediaSrc:["'self'","data:","blob:"],
+ connectSrc:["'self'", ...(realtimeOrigin ? [realtimeOrigin] : [])]
+}}}));
+
+let storefront;
+function storefrontHtml() {
+ storefront ||= readFile(new URL('../public/index.html', import.meta.url), 'utf8')
+   .then(html => html.replace('</body>', '<script src="/catalog-sync.js" defer></script></body>'))
+   .catch(error => { storefront = undefined; throw error; });
+ return storefront;
+}
+let logoImage;
+async function logo() {
+ logoImage ||= Buffer.from((await storefrontHtml()).match(/class="logo" src="data:image\/png;base64,([^"]+)"/)[1], 'base64');
+ return logoImage;
+}
+app.get(['/', '/index.html'], async (_req, res) => {
+ res.set('Cache-Control', 'no-cache').type('html').send(await storefrontHtml());
+});
+app.get('/marca.png', async (_req, res) => {
+ res.set('Cache-Control', 'public, max-age=3600').type('png').send(await logo());
+});
+const require = createRequire(import.meta.url);
+app.get('/supabase-browser.js', (_req, res) => {
+ res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'), { maxAge: '1h' });
+});
 app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
-const url=process.env.SUPABASE_URL;
-const key=process.env.SUPABASE_SECRET_KEY;
-async function db(path){
- if(!url||!key) throw new Error('Database not configured');
- const r=await fetch(new URL('/rest/v1/'+path,url),{headers:{apikey:key,...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},signal:AbortSignal.timeout(8000)});
- if(!r.ok) throw new Error('Database unavailable');
- return r.json();
+
+function serviceHeaders() {
+ return { apikey: key, ...(key?.startsWith('eyJ') ? {Authorization:'Bearer '+key} : {}) };
+}
+async function dbRequest(path, { method = 'GET', body, prefer, timeout = 8000 } = {}) {
+ if (!url || !key) throw Error('Database not configured');
+ const response = await fetch(new URL('/rest/v1/' + path, url), {
+  method,
+  headers: { ...serviceHeaders(), ...(prefer ? { Prefer: prefer } : {}),
+    ...(body === undefined ? {} : {'Content-Type':'application/json'}) },
+  body: body === undefined ? undefined : JSON.stringify(body),
+  signal: AbortSignal.timeout(timeout)
+ });
+ if (!response.ok) {
+  const result = await response.json().catch(() => ({}));
+  throw Object.assign(Error('Database request failed'), { dbStatus: response.status, code: result.message });
+ }
+ return response;
+}
+const db = async path => (await dbRequest(path)).json();
+const rpc = async (name, body) => (await dbRequest('rpc/' + name, { method: 'POST', body, timeout: 20000 })).json();
+async function mutate(path, method, body, prefer = 'return=representation') {
+ const response = await dbRequest(path, { method, body, prefer });
+ return response.status === 204 || prefer.includes('return=minimal') ? null : response.json();
+}
+const write = mutate;
+const totalRows = response => Number(response.headers.get('content-range')?.split('/').at(-1));
+const countRows = async path => totalRows(await dbRequest(path, { method: 'HEAD', prefer: 'count=exact' }));
+async function pageRows(path) {
+ const response = await dbRequest(path, { prefer: 'count=exact' });
+ return { pedidos: await response.json(), total: totalRows(response) };
 }
 app.get('/api/health',async(req,res)=>{
- try{await db('dolci_categorias?select=id&limit=1');res.json({status:'ok',database:'ok'});}
+ try{await db('dolci_categorias?select=id&limit=1');res.json({status:'ok',database:'ok', ...(process.env.RENDER_GIT_COMMIT ? { revision: process.env.RENDER_GIT_COMMIT } : {})});}
  catch{res.status(503).json({status:'unavailable'});}
 });
 app.get('/api/categorias',async(req,res)=>res.json(await db('dolci_categorias?select=id,nome,descricao,imagem_url&ativo=eq.true&order=ordem')));
@@ -44,32 +112,40 @@ app.get('/api/cep/:cep',async(req,res)=>{
  if(d.erro)return res.status(404).json({erro:'CEP não encontrado'});
  res.json({cep:d.cep,rua:d.logradouro,bairro:d.bairro,cidade:d.localidade,uf:d.uf});
 });
-app.get('/api/agenda',async(req,res)=>res.json(await db('dolci_agenda?select=data,disponivel&data=gte.'+new Date().toISOString().slice(0,10)+'&order=data&limit=90')));
 app.post('/api/pedidos',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
  const b=req.body||{}, a=b.endereco;
  const invalid=()=>res.status(400).json({erro:'Confira os dados da encomenda'});
  if(!txt(b.nome_cliente,120)||!optional(b.telefone,25)||!['entrega','retirada'].includes(b.recebimento)||!optional(b.observacoes,500)||!['pix','dinheiro','cartao','a_combinar'].includes(b.preferencia_pagamento)||!Array.isArray(b.itens)||b.itens.length<1||b.itens.length>30)return invalid();
  if(b.recebimento==='entrega'&&(!a||!['rua','numero','bairro','cidade','uf','cep'].every(k=>txt(a[k],120))||! /^\d{5}-?\d{3}$/.test(a.cep)||!optional(a.complemento,150)||!optional(a.referencia,150)))return invalid();
- if(b.data_desejada!=null&&(!/^\d{4}-\d{2}-\d{2}$/.test(b.data_desejada)||b.data_desejada<new Date().toISOString().slice(0,10)))return invalid();
- if(b.horario_desejado!=null&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(b.horario_desejado))return invalid();
+ if(b.data_desejada!=null&&(!validDate(b.data_desejada)||b.data_desejada<businessDate()))return invalid();
+ if(b.horario_desejado!=null&&(!b.data_desejada||!validTime(b.horario_desejado)))return invalid();
  if(b.itens.some(i=>!i||!uuid(i.produto_id)||(i.variacao_id!=null&&!uuid(i.variacao_id))||!Number.isInteger(i.quantidade)||i.quantidade<1||i.quantidade>100||!optional(i.observacoes,300)))return invalid();
  if(new Set(b.itens.map(i=>i.produto_id)).size!==b.itens.length)return res.status(400).json({erro:'Agrupe as quantidades de cada produto'});
  const numero=process.env.WHATSAPP_NUMBER;
  if(!/^\d{10,15}$/.test(numero||''))return res.status(503).json({erro:'WhatsApp não configurado'});
  const d={nome_cliente:b.nome_cliente,telefone:b.telefone||null,recebimento:b.recebimento,endereco:b.recebimento==='entrega'?Object.fromEntries(['cep','rua','numero','bairro','cidade','uf','complemento','referencia'].map(k=>[k,a[k]||''])):null,data_desejada:b.data_desejada||null,horario_desejado:b.horario_desejado||null,observacoes:b.observacoes||null,preferencia_pagamento:b.preferencia_pagamento,itens:b.itens.map(i=>({produto_id:i.produto_id,variacao_id:i.variacao_id||null,quantidade:i.quantidade,observacoes:i.observacoes||null}))};
  if(!url||!key)return res.status(503).json({erro:'Banco indisponível'});
- const r=await fetch(new URL('/rest/v1/rpc/dolci_criar_pedido',url),{method:'POST',headers:{apikey:key,'Content-Type':'application/json',...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},body:JSON.stringify({d}),signal:AbortSignal.timeout(10000)});
- if(!r.ok)return res.status(r.status>=500?503:422).json({erro:'Não foi possível registrar a encomenda. Confira disponibilidade e preços.'});
- const p=await r.json(), brl=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+ let p;
+ try {
+  p = await rpc('dolci_criar_pedido', { d });
+ } catch (error) {
+  if (error.code === 'dolci_data_indisponivel') return res.status(409).json({ erro: 'A data está bloqueada ou sem vagas.' });
+  return res.status(!error.dbStatus || error.dbStatus >= 500 ? 503 : 422).json({
+   erro: 'Não foi possível registrar a encomenda. Confira disponibilidade e preços.'
+  });
+ }
+ const brl=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
  const msg=['Olá, Dolcigochi! Gostaria de confirmar minha encomenda #'+p.codigo,'Cliente: '+d.nome_cliente,...p.itens.map(i=>i.quantidade+'x '+i.nome+' — '+brl(i.subtotal)+'\n'+Object.values(i.especificacoes||{}).filter(Boolean).join(' / ')+(i.observacoes?'\nObs: '+i.observacoes:'')),'Subtotal: '+brl(p.subtotal),'Recebimento: '+d.recebimento,...(d.endereco?[Object.values(d.endereco).filter(Boolean).join(', '),'Taxa de entrega: a combinar']:[]),'Data: '+(d.data_desejada||'a combinar'),'Horário: '+(d.horario_desejado||'a combinar'),'Pagamento: '+d.preferencia_pagamento,'Observações: '+(d.observacoes||'nenhuma'),'Aguardo confirmação!'].join('\n');
  res.status(201).json({codigo:p.codigo,subtotal:p.subtotal,status:'aguardando_confirmacao',whatsapp_url:'https://wa.me/'+numero+'?text='+encodeURIComponent(msg)});
 });
 
 
 async function admin(req,res,next){
+ res.set('Cache-Control','no-store');
  const token=req.headers.authorization;
  if(!token||!/^Bearer [^\s]+$/.test(token))return res.status(401).json({erro:'Autenticação necessária'});
- const r=await fetch(new URL('/auth/v1/user',url),{headers:{apikey:process.env.SUPABASE_PUBLISHABLE_KEY||key,Authorization:token},signal:AbortSignal.timeout(8000)});
+ const r=await fetch(new URL('/auth/v1/user',url),{headers:{apikey:publishableKey,Authorization:token},signal:AbortSignal.timeout(8000)});
+ if(r.status>=500||r.status===429)return res.status(503).json({erro:'Autenticação temporariamente indisponível'});
  if(!r.ok)return res.status(401).json({erro:'Sessão inválida'});
  const u=await r.json();
  if(!uuid(u.id))return res.sendStatus(401);
@@ -77,17 +153,18 @@ async function admin(req,res,next){
  if(profiles[0]?.administrador!==true)return res.status(403).json({erro:'Acesso restrito'});
  res.set('Cache-Control','no-store');next();
 }
-async function write(path,method,body){
- const r=await fetch(new URL('/rest/v1/'+path,url),{method,headers:{apikey:key,'Content-Type':'application/json',Prefer:'return=representation',...(key.startsWith('eyJ')?{Authorization:'Bearer '+key}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)});
- if(!r.ok)throw new Error('Database write failed');
- return r.json();
-}
 app.use('/api/admin',admin);
+installDolciFeatures(app, { db, countRows, pageRows, mutate, rpc, uuid, logo });
 app.get('/api/admin/produtos',async(req,res)=>res.json(await db('dolci_produtos?select=*,dolci_imagens_produtos(*),dolci_variacoes_produtos(*)&order=nome')));
-app.get('/api/admin/pedidos',async(req,res)=>res.json(await db('dolci_pedidos?select=*,dolci_itens_pedido(*)&order=criado_em.desc&limit=100')));
 app.get('/api/admin/dashboard',async(req,res)=>{
- const [produtos,pedidos]=await Promise.all([db('dolci_produtos?select=id,ativo,preco&limit=1000'),db('dolci_pedidos?select=id,status,subtotal&order=criado_em.desc&limit=100')]);
- res.json({produtos:produtos.length,ativos:produtos.filter(p=>p.ativo).length,sem_preco:produtos.filter(p=>p.preco===null).length,pedidos_recentes:pedidos.length,aguardando:pedidos.filter(p=>p.status==='aguardando_confirmacao').length});
+ const [produtos, ativos, sem_preco, pedidos, aguardando] = await Promise.all([
+  countRows('dolci_produtos?select=id'),
+  countRows('dolci_produtos?select=id&ativo=eq.true'),
+  countRows('dolci_produtos?select=id&preco=is.null'),
+  countRows('dolci_pedidos?select=id'),
+  countRows('dolci_pedidos?select=id&status=eq.aguardando_confirmacao')
+ ]);
+ res.json({ produtos, ativos, sem_preco, pedidos, aguardando });
 });
 app.patch('/api/admin/produtos/:id',async(req,res)=>{
  if(!uuid(req.params.id))return res.sendStatus(400);
@@ -136,30 +213,27 @@ app.post('/api/admin/produtos/:id/imagens',express.raw({type:['image/png','image
  }catch(e){await storage('object/'+bucket+'/'+object,{method:'DELETE'}).catch(()=>{});throw e}
 });
 app.get('/api/admin/categorias',async(req,res)=>res.json(await db('dolci_categorias?select=id,nome&order=nome')));
-app.patch('/api/admin/pedidos/:id',async(req,res)=>{
- if(!uuid(req.params.id))return res.sendStatus(400);
- const b=req.body||{},d={};
- if('status' in b){if(!['aguardando_confirmacao','confirmado','em_producao','pronto','saiu_para_entrega','concluido','cancelado'].includes(b.status))return res.sendStatus(400);d.status=b.status;}
- if('pagamento_status' in b){if(!['pendente','pago','estornado'].includes(b.pagamento_status))return res.sendStatus(400);d.pagamento_status=b.pagamento_status;}
- if('taxa_entrega' in b){if(b.taxa_entrega!==null&&(!Number.isFinite(b.taxa_entrega)||b.taxa_entrega<0||b.taxa_entrega>99999))return res.sendStatus(400);d.taxa_entrega=b.taxa_entrega;}
- if(!Object.keys(d).length)return res.sendStatus(400);
- const rows=await write('dolci_pedidos?id=eq.'+req.params.id,'PATCH',d);
- if(!rows.length)return res.sendStatus(404);res.json(rows[0]);
-});
 app.post('/api/auth/login',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
  const {email:login,senha}=req.body||{};
  const email=typeof login==='string'&&login.trim().toLowerCase()==='admin'?'admin@dolcigochi.com':login;
  if(!txt(email,254)||!txt(senha,256))return res.sendStatus(400);
- const pk=process.env.SUPABASE_PUBLISHABLE_KEY;
+ const pk=publishableKey;
  if(!pk)return res.status(503).json({erro:'Autenticação não configurada'});
  const r=await fetch(new URL('/auth/v1/token?grant_type=password',url),{method:'POST',headers:{apikey:pk,'Content-Type':'application/json'},body:JSON.stringify({email,password:senha}),signal:AbortSignal.timeout(8000)});
+ if(r.status>=500||r.status===429)return res.status(503).json({erro:'Autenticação temporariamente indisponível'});
  if(!r.ok)return res.status(401).json({erro:'Credenciais inválidas'});
  const d=await r.json();
  const profiles=await db('dolci_perfis?select=administrador&usuario_id=eq.'+d.user.id);
  if(profiles[0]?.administrador!==true)return res.sendStatus(403);
- res.set('Cache-Control','no-store').json({access_token:d.access_token,expires_in:d.expires_in});
+ res.set('Cache-Control','no-store').json({access_token:d.access_token,expires_in:d.expires_in,realtime:realtimeKey ? {url,key:realtimeKey} : null});
 });
 
-app.use((err,req,res,next)=>{console.error('API error',err.name);res.status(500).json({erro:'Erro interno'});});
+app.use((err,req,res,next)=>{
+ if(res.headersSent)return next(err);
+ if(err.status===413)return res.status(413).json({erro:'Arquivo ou requisição excede o limite.'});
+ if(err.status===400)return res.status(400).json({erro:'Requisição inválida.'});
+ console.error('API error',err.name);
+ res.status(500).json({erro:'Erro interno'});
+});
 if(!process.env.VERCEL)app.listen(Number(process.env.PORT||3000));
 export default app;

@@ -48,3 +48,39 @@ button:focus-visible,a:focus-visible{outline:3px solid #d6ad59;outline-offset:3p
 @media(hover:hover) and (pointer:fine){#metrics article:hover{transform:perspective(900px) translateY(-5px) rotateX(3deg);box-shadow:0 16px 28px #58372519}#products article:hover,#orders article:hover{transform:translateY(-3px);border-color:#c9ad75;box-shadow:0 15px 28px #58372516}}
 @media(max-width:600px){header{position:relative;padding:16px}header span{letter-spacing:.06em}main{padding:16px}.admin-hero{padding:24px;min-height:160px}.ornament{width:78px;height:78px;right:4%;top:35px;opacity:.75}.ornament:after{left:27px;width:22px}#panel nav button{margin-left:0}#login{padding:24px}#metrics{grid-template-columns:repeat(2,minmax(0,1fr))}#metrics article{padding:15px}#metrics strong{font-size:29px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}article:hover,button:hover{transform:none!important}}
+
+.brand-logo{border:2px solid var(--gold);border-radius:50%;object-fit:cover}
+#header-actions{display:flex;gap:10px;align-items:center;margin-left:auto;flex-wrap:wrap}
+#header-actions button{margin:0}
+#new-count{display:inline-grid;place-items:center;min-width:1.6em;padding:.15em .4em;background:#f2d38c;color:#40281f;border-radius:999px;margin-left:.35em;font-variant-numeric:tabular-nums}
+#sound[aria-pressed=true]{outline:2px solid #f2d38c;outline-offset:-4px}
+body[data-natal=off] .ornament{display:none}
+.subtle{color:#595547;font-size:.88rem;line-height:1.5}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fields{display:flex;align-items:end;gap:12px 18px;flex-wrap:wrap}
+.fields label{flex:1 1 165px;margin:0}
+.checkbox-label{display:flex;align-items:center;gap:.45em;min-height:43px}
+.checkbox-label input{width:1.12rem;min-height:0;margin:0;accent-color:var(--green)}
+.schedule{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;margin:12px 0 22px}
+.schedule article{min-width:0}
+.calendar-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:14px}
+.calendar-heading h3{margin:0;text-align:center;text-transform:capitalize;color:var(--wine)}
+.calendar-heading button{padding:4px 12px;font-size:22px}
+.calendar{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.weekday{font-size:clamp(.64rem,1.6vw,.8rem);font-weight:700;padding:4px 0}
+.calendar-day{display:grid;place-content:center;justify-items:center;gap:2px;padding:3px 0;min-width:0;min-height:46px;box-shadow:none;background:#fffdf8;color:var(--green);border:1px solid #e7d6b9;border-radius:7px;line-height:1.1;font-variant-numeric:tabular-nums}
+.calendar-day:hover{background:#e6eee5;color:var(--green);transform:none}
+.calendar-day[aria-pressed=true]{background:var(--green);color:#fff}
+.calendar-day.is-today{border:2px solid #ad7624}
+.calendar-day.unavailable:not([aria-pressed=true]){color:#812631;background:#fbe4e3}
+.day-count{min-height:1em;font-size:.67rem}
+.orders{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+.orders article{align-self:start;min-width:0;overflow-wrap:anywhere}
+.orders article h3{margin:0}
+.orders summary{cursor:pointer;margin-top:12px;color:var(--green);font-weight:650}
+.orders ul{padding-inline-start:20px}
+.orders .history{font-size:.88rem}
+.order-new{display:inline-block;margin:8px 0 0;padding:3px 9px;border-radius:999px;background:#f5dfac;color:#52351c;font-weight:700;font-size:.76rem}
+.pagination{display:flex;justify-content:center;align-items:center;gap:14px;flex-wrap:wrap}
+#report-feedback:empty,#agenda-feedback:empty,#theme-feedback:empty,#backup-feedback:empty{display:none}
+@media (max-width:720px){.schedule{grid-template-columns:1fr}.schedule article{padding:14px}#header-actions{margin-left:0}#header-actions button{font-size:.84rem;padding:8px 10px}}

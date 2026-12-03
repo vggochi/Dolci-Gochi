@@ -1,1 +1,127 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dolci Gochi | Administração</title><link rel="stylesheet" href="/admin.css"><script src="/admin.js" defer></script></head><body><header><h1>Dolci Gochi</h1><span>Administração</span><button id="logout" hidden>Sair</button></header><main><p id="notice" role="status"></p><section id="login"><h2>Bem-vinda à sua confeitaria</h2><form id="auth"><label>Usuário<input name="email" type="text" autocomplete="username" required></label><label>Senha<input name="senha" type="password" autocomplete="current-password" required></label><button>Entrar</button></form></section><section id="panel" hidden><div class="admin-hero"><span class="eyebrow">Dolci Gochi · Gestão da confeitaria</span><h2>Seu negócio, em cada detalhe.</h2><p>Acompanhe produtos, estoque e encomendas em um só lugar.</p><div class="ornament" aria-hidden="true"></div></div><nav aria-label="Seções do painel"><a href="#overview">Visão geral</a><a href="#catalog">Produtos</a><a href="#requests">Encomendas</a><button id="refresh">Atualizar</button></nav><h2 id="overview">Visão geral</h2><div id="metrics" class="grid"></div><h2 id="catalog">Produtos</h2><form id="create"><label>Nome<input name="nome" required></label><label>Categoria<select name="categoria_id" required></select></label><label>Preço (opcional)<input name="preco" type="number" min="0" step=".01"></label><label>Imagem do produto (PNG ou JPG, até 5 MB)<input name="imagem" type="file" accept="image/png,image/jpeg"></label><button>Cadastrar produto</button></form><div id="products" class="grid"></div><h2 id="requests">Encomendas recentes</h2><div id="orders" class="grid"></div></section></main></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dolci Gochi | Administração</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/supabase-browser.js" defer></script>
+  <script src="/admin.js" type="module"></script>
+</head>
+<body>
+  <header>
+    <img class="brand-logo" src="/marca.png" alt="" width="46" height="46">
+    <h1>Dolci Gochi</h1>
+    <span>Administração</span>
+    <div id="header-actions" hidden>
+      <button type="button" id="new-orders">Novas encomendas <strong id="new-count" aria-live="polite">0</strong></button>
+      <button type="button" id="sound" aria-pressed="false">Ativar som</button>
+      <button type="button" id="logout">Sair</button>
+    </div>
+  </header>
+  <main>
+    <p id="notice" role="status"></p>
+    <section id="login">
+      <h2>Bem-vinda à sua confeitaria</h2>
+      <form id="auth">
+        <label>Usuário<input name="email" type="text" autocomplete="username" maxlength="254" required></label>
+        <label>Senha<input name="senha" type="password" autocomplete="current-password" maxlength="256" required></label>
+        <button>Entrar</button>
+      </form>
+    </section>
+    <section id="panel" hidden>
+      <div class="admin-hero">
+        <h2>Gestão da confeitaria</h2>
+        <p>Acompanhe produtos, estoque e encomendas em um só lugar.</p>
+        <div class="ornament" aria-hidden="true"></div>
+      </div>
+      <nav aria-label="Seções do painel">
+        <a href="#overview">Visão geral</a>
+        <a href="#requests">Encomendas</a>
+        <a href="#sales">Vendas</a>
+        <a href="#catalog">Produtos</a>
+        <a href="#settings">Configurações</a>
+        <button type="button" id="refresh">Atualizar</button>
+      </nav>
+      <h2 id="overview">Visão geral</h2>
+      <div id="metrics" class="grid"></div>
+      <h2 id="requests">Encomendas</h2>
+      <p id="live-status" class="subtle" role="status"></p>
+      <p id="new-announcement" class="sr-only" role="status"></p>
+      <div class="schedule">
+        <article>
+          <div class="calendar-heading">
+            <button type="button" id="previous-month" aria-label="Mês anterior">‹</button>
+            <h3 id="month-label" aria-live="polite"></h3>
+            <button type="button" id="next-month" aria-label="Próximo mês">›</button>
+          </div>
+          <div class="calendar" id="calendar" aria-label="Dias do mês"></div>
+          <p class="subtle">O número em cada dia indica quantas encomendas estão agendadas. Selecione uma data para ver os detalhes.</p>
+        </article>
+        <article>
+          <h3 id="agenda-heading">Disponibilidade</h3>
+          <p id="agenda-description" class="subtle">Selecione uma data no calendário.</p>
+          <form id="availability" hidden>
+            <label class="checkbox-label"><input type="checkbox" name="disponivel"> Aceitar encomendas neste dia</label>
+            <label>Limite de encomendas (opcional)<input type="number" name="limite_pedidos" min="1" max="10000" step="1"></label>
+            <button>Salvar disponibilidade</button>
+          </form>
+          <p id="agenda-feedback" role="status"></p>
+        </article>
+      </div>
+      <form id="order-filters" class="fields">
+        <label>Data agendada<select name="data"><option value="">Todas as datas</option><option value="sem-data">Sem data</option></select></label>
+        <label>Status da encomenda<select name="status"><option value="">Todos os status</option></select></label>
+        <label class="checkbox-label"><input type="checkbox" name="novos" value="1"> Somente novas</label>
+      </form>
+      <p id="order-summary" class="subtle" role="status"></p>
+      <div id="orders" class="grid orders"></div>
+      <div id="pagination" class="pagination" hidden>
+        <button type="button" id="previous-page">Anterior</button>
+        <span id="page-label"></span>
+        <button type="button" id="next-page">Próxima</button>
+      </div>
+      <h2 id="sales">Relatório de vendas</h2>
+      <article>
+        <p class="subtle">Selecione um período de até 366 dias. O relatório usa a data do pagamento.</p>
+        <form id="report" class="fields">
+          <label>De<input name="inicio" type="date" required></label>
+          <label>Até<input name="fim" type="date" required></label>
+          <button>Baixar PDF</button>
+        </form>
+        <p id="report-feedback" role="status"></p>
+      </article>
+      <h2 id="catalog">Produtos</h2>
+      <form id="create">
+        <label>Nome<input name="nome" maxlength="150" required></label>
+        <label>Categoria<select name="categoria_id" required></select></label>
+        <label>Preço (opcional)<input name="preco" type="number" min="0" step=".01"></label>
+        <label>Imagem do produto (PNG ou JPG, até 5 MB)<input name="imagem" type="file" accept="image/png,image/jpeg"></label>
+        <button>Cadastrar produto</button>
+      </form>
+      <div id="products" class="grid"></div>
+      <h2 id="settings">Configurações</h2>
+      <div class="grid">
+        <article>
+          <h3>Tema de Natal</h3>
+          <form id="theme">
+            <label class="checkbox-label"><input type="checkbox" name="natal" disabled> Exibir na loja</label>
+            <button disabled>Salvar tema</button>
+          </form>
+          <p id="theme-feedback" role="status"></p>
+        </article>
+        <article>
+          <h3>Backup do banco de dados</h3>
+          <p class="subtle">Baixe uma cópia criptografada dos dados da confeitaria. Guarde a senha em um local separado do arquivo.</p>
+          <form id="backup">
+            <label>Senha do backup<input name="senha" type="password" autocomplete="new-password" minlength="16" maxlength="256" required></label>
+            <label>Confirme a senha<input name="confirmacao" type="password" autocomplete="new-password" minlength="16" maxlength="256" required></label>
+            <button>Baixar backup</button>
+          </form>
+          <p id="backup-feedback" role="status"></p>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

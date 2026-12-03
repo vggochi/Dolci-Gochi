@@ -1,0 +1,18 @@
+:root[data-natal=off]{--cana:linear-gradient(120deg,#bb9452,#f1dca6,#ac7742)}
+:root[data-natal=off] body::after,
+:root[data-natal=off] .xmas,
+:root[data-natal=off] #snow,
+:root[data-natal=off] .search-decor,
+:root[data-natal=off] .natal-only{display:none}
+:root[data-natal=off] body{padding:0}
+:root[data-natal=off] nav.desk{top:0}
+:root[data-natal=off] .christmas-search-wrap{background:var(--cana)}
+:root[data-natal=off] .vbg-ov{background:linear-gradient(145deg,#33180fdd,#2b1c16cf)}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .vitrine{perspective:1000px}
+  .hero .foto{transform:rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg));transition:transform .23s ease,box-shadow .25s ease}
+  .hero .foto:hover{box-shadow:0 23px 45px #20110980,0 3px 8px #d6ad5944}
+  .prod:hover{transform:perspective(950px) translateY(-5px) rotateX(2deg);box-shadow:0 16px 32px #26130b70}
+}
+#orderForm h2{color:#852a36;text-shadow:none}
+#orderForm input[type=date],#orderForm input[type=time]{color-scheme:light}
