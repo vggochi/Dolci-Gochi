@@ -172,7 +172,7 @@ export function element(tag, text, className) {
   return node;
 }
 
-function productPhotos(product) {
+export function productPhotos(product) {
   const originalFiles = byOriginalName.get(normalize(product.nome)) || [];
   const fallback = originalFiles.map(file => '/vitrine/' + file);
   const sources = (product.dolci_imagens_produtos || []).flatMap(image => {
@@ -192,8 +192,22 @@ function productPhotos(product) {
   return [...new Set([...sources.map(source => source.uri), ...fallback])];
 }
 
-function createPhoto(product, sources) {
+export function productWeight(product) {
+  return product.peso_volume?.replace(/(\d)\s*(kg|g|ml|l)\b/gi, (_match, value, unit) =>
+    value + ' ' + (unit.toLowerCase() === 'ml' ? 'mL' : unit.toLowerCase())
+  );
+}
+
+function createPhoto(product, sources, { onDetails, favoriteButton }) {
   const frame = element('div', null, 'product-photo');
+  const details = element('button', null, 'product-photo-details');
+  details.type = 'button';
+  details.setAttribute('aria-label', 'Ver detalhes de ' + product.nome);
+  details.setAttribute('aria-haspopup', 'dialog');
+  details.addEventListener('click', () => onDetails(product));
+  const label = element('span', 'Ver detalhes', 'photo-details-label');
+  details.append(label);
+  frame.append(details, favoriteButton(product));
   if (!sources.length) return frame;
   const photo = element('img');
   photo.loading = 'lazy';
@@ -226,11 +240,12 @@ function createPhoto(product, sources) {
   });
   frame.addEventListener('pointerleave', () => { if (sources.length) show(index); });
   show(index);
-  frame.append(photo, next);
+  details.prepend(photo);
+  frame.append(next);
   return frame;
 }
 
-function card(product, onAdd) {
+function card(product, actions) {
   const article = element('article', null, 'prod');
   article.dataset.liveProduct = product.id;
   article.dataset.search = normalize([product.nome, product.descricao, product.dolci_categorias?.nome].join(' '));
@@ -239,17 +254,15 @@ function card(product, onAdd) {
   if (product.descricao) body.append(element('p', product.descricao));
   const details = element('div', null, 'product-end');
   details.append(element('span', product.preco == null ? 'Preço sob consulta' : money(product.preco), 'product-price'));
-  if (product.peso_volume) {
-    const weight = product.peso_volume.replace(/(\d)\s*(kg|g|ml|l)\b/gi, (_match, value, unit) => value + ' ' + unit.replace(/^ml$/i, 'mL'));
-    details.append(element('span', weight, 'product-weight'));
-  }
+  const weight = productWeight(product);
+  if (weight) details.append(element('span', weight, 'product-weight'));
   const label = available(product) ? 'Adicionar ao carrinho' : 'Indisponível para encomenda';
   const button = element('button', label, 'btn btn-outline add-cart');
   button.type = 'button';
   button.disabled = !available(product);
   let feedbackTimeout;
   button.addEventListener('click', () => {
-    if (!onAdd(product)) return;
+    if (!actions.onAdd(product)) return;
     button.textContent = 'Adicionado ✓';
     button.dataset.added = '';
     clearTimeout(feedbackTimeout);
@@ -259,7 +272,7 @@ function card(product, onAdd) {
     }, 1300);
   });
   body.append(details, button);
-  article.append(createPhoto(product, productPhotos(product)), body);
+  article.append(createPhoto(product, productPhotos(product), actions), body);
   reveal.observe(article);
   return article;
 }
@@ -288,7 +301,7 @@ export async function getProducts() {
   return pending;
 }
 
-export function mountCatalog(onAdd) {
+export function mountCatalog(actions) {
   const refresh = async () => {
     try {
       const products = await getProducts();
@@ -299,12 +312,13 @@ export function mountCatalog(onAdd) {
         for (const product of products) {
           const isPanetone = normalize(product.dolci_categorias?.nome) === 'panetones'
             || (!product.dolci_categorias && photos[product.nome]?.length > 1);
-          (isPanetone ? seasonal : other).push(card(product, onAdd));
+          (isPanetone ? seasonal : other).push(card(product, actions));
         }
         panetones.replaceChildren(...seasonal);
         doces.replaceChildren(...other);
         signature = next;
         filter();
+        actions.onUpdate(products);
       }
       status.textContent = products.length ? '' : 'Nenhum doce está disponível no momento.';
     } catch {

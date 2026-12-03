@@ -1,5 +1,6 @@
 import { element, mountCatalog, slides } from './storefront-catalog.js';
 import { addToCart } from './storefront-order.js';
+import { favoriteButton, openProduct, updateProducts } from './storefront-product.js';
 
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 const desktop = matchMedia('(min-width: 901px)');
@@ -295,4 +296,4 @@ setPauseButton();
 syncGallery();
 syncSnow();
 refreshTheme();
-mountCatalog(addToCart);
+mountCatalog({ onAdd: addToCart, onDetails: openProduct, onUpdate: updateProducts, favoriteButton });

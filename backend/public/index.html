@@ -30,9 +30,15 @@
         <a href="#doces">Mais doces</a>
         <a href="#informacoes">Como encomendar</a>
       </nav>
-      <button class="cart-trigger" id="cartFab" type="button" aria-expanded="false" aria-controls="cartPanel">
-        <span class="bag-icon" aria-hidden="true"></span> Carrinho <span class="cart-count" id="cartCount" aria-live="polite">0</span>
-      </button>
+      <div class="header-actions">
+        <button class="cart-trigger favorites-trigger" id="favoritesFab" type="button" aria-label="Favoritos" aria-haspopup="dialog" aria-controls="favorites-dialog">
+          <span class="heart-icon" aria-hidden="true"></span><span class="favorites-label">Favoritos</span>
+          <span class="favorites-count" id="favoritesCount" aria-live="polite" hidden>0</span>
+        </button>
+        <button class="cart-trigger" id="cartFab" type="button" aria-expanded="false" aria-controls="cartPanel">
+          <span class="bag-icon" aria-hidden="true"></span> Carrinho <span class="cart-count" id="cartCount" aria-live="polite">0</span>
+        </button>
+      </div>
     </div>
   </header>
 
@@ -157,12 +163,52 @@
     <div class="cart-actions"><button type="button" class="btn btn-gold" id="cartCheckout">Finalizar encomenda <span aria-hidden="true">→</span></button></div>
   </aside>
 
+  <dialog class="store-dialog product-dialog" id="product-dialog" aria-labelledby="product-title">
+    <button class="dialog-close" id="product-close" type="button" aria-label="Fechar detalhes" autofocus>×</button>
+    <div class="product-dialog-layout">
+      <div class="product-gallery">
+        <div class="product-preview">
+          <img id="product-image" alt="" width="600" height="600" decoding="async" hidden>
+          <p id="product-no-image" hidden>Foto indisponível.</p>
+        </div>
+        <div class="product-thumbnails" id="product-thumbnails" role="group" aria-label="Fotos do produto" hidden></div>
+      </div>
+      <div class="product-dialog-copy">
+        <p class="product-category" id="product-category" hidden></p>
+        <h2 id="product-title"></h2>
+        <p class="product-description" id="product-description" hidden></p>
+        <div class="product-dialog-facts">
+          <p class="product-price" id="product-price"></p>
+          <p class="product-weight" id="product-weight" hidden></p>
+        </div>
+        <div class="product-purchase">
+          <button class="btn btn-gold" id="product-buy" type="button">Comprar agora <span aria-hidden="true">→</span></button>
+          <button class="btn btn-outline" id="product-add" type="button">Adicionar ao carrinho</button>
+        </div>
+        <button class="btn btn-outline product-favorite" id="product-favorite" type="button" aria-pressed="false">
+          <span class="heart-icon" aria-hidden="true"></span><span id="product-favorite-label">Favoritar</span>
+        </button>
+        <p class="product-feedback" id="product-feedback" role="status"></p>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="store-dialog favorites-dialog" id="favorites-dialog" aria-labelledby="favorites-title">
+    <div class="panel-heading">
+      <h2 id="favorites-title">Seus favoritos</h2>
+      <button id="favorites-close" type="button" aria-label="Fechar favoritos" autofocus>×</button>
+    </div>
+    <p id="favorites-empty">Toque no coração de um produto para salvá-lo aqui.</p>
+    <ul class="favorites-list" id="favorites-list"></ul>
+  </dialog>
+
   <dialog id="order-dialog" aria-labelledby="order-title">
     <form id="orderForm">
       <div class="panel-heading">
         <h2 id="order-title">Finalizar encomenda</h2>
         <button type="button" id="cancelOrder" aria-label="Voltar ao carrinho">×</button>
       </div>
+      <p id="order-product" class="order-product" hidden></p>
       <p>Combine o pagamento e a entrega pelo WhatsApp após registrar o pedido.</p>
       <label>Nome completo<input name="nome_cliente" autocomplete="name" required maxlength="120"></label>
       <label>Telefone (opcional)<input name="telefone" type="tel" autocomplete="tel" maxlength="25"></label>

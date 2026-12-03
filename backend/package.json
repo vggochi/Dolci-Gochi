@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "node src/server.js",
-    "check": "node --check src/server.js && node --check src/admin-features.js && node --check src/backup.js && node --check src/report.js && node --check public/admin.js && node --check public/admin-catalog.js && node --check public/storefront.js && node --check public/storefront-catalog.js && node --check public/storefront-order.js && node --check scripts/restore-backup.js"
+    "check": "node --check src/server.js && node --check src/admin-features.js && node --check src/backup.js && node --check src/report.js && node --check public/admin.js && node --check public/admin-catalog.js && node --check public/storefront.js && node --check public/storefront-catalog.js && node --check public/storefront-order.js && node --check public/storefront-product.js && node --check scripts/restore-backup.js"
   },
   "engines": {
     "node": ">=22"

@@ -11,10 +11,13 @@ const checkout = document.getElementById('cartCheckout');
 const dialog = document.getElementById('order-dialog');
 const form = document.getElementById('orderForm');
 const orderStatus = document.getElementById('orderStatus');
+const orderProduct = document.getElementById('order-product');
+const orderClose = document.getElementById('cancelOrder');
 const submit = form.querySelector('button[type="submit"]');
 let unavailableDays = new Set();
 let orderOpen = 0;
 let sending = false;
+let directProduct;
 
 function readCart() {
   try {
@@ -82,11 +85,11 @@ function renderCart() {
   checkout.disabled = cart.length === 0;
 }
 
-export function addToCart(product) {
+export function addToCart(product, { showCart = true } = {}) {
   if (!available(product)) return false;
   const item = cart.find(row => row.id ? row.id === product.id : normalize(row.name) === normalize(product.nome));
   if (item?.qty >= 100) {
-    toggleCart(true);
+    if (showCart) toggleCart(true);
     return false;
   }
   if (item) {
@@ -98,7 +101,7 @@ export function addToCart(product) {
   }
   storeCart();
   renderCart();
-  toggleCart(true);
+  if (showCart) toggleCart(true);
   return true;
 }
 
@@ -113,8 +116,12 @@ function checkDate() {
   date.setCustomValidity(unavailableDays.has(date.value) ? 'Não há vagas nesta data. Escolha outro dia.' : '');
 }
 
-async function openOrder() {
-  if (!cart.length || dialog.open) return;
+async function openOrder(product = null) {
+  if (dialog.open || sending || (!product && !cart.length)) return;
+  directProduct = product;
+  orderProduct.hidden = !product;
+  orderProduct.textContent = product ? '1 × ' + product.nome + ' · ' + money(product.preco) : '';
+  orderClose.setAttribute('aria-label', product ? 'Voltar aos detalhes' : 'Voltar ao carrinho');
   form.reset();
   syncAddress();
   const date = form.elements.data_desejada;
@@ -136,6 +143,10 @@ async function openOrder() {
   } catch {
     // O servidor confere a disponibilidade ao registrar a encomenda.
   }
+}
+
+export function buyProduct(product) {
+  if (available(product)) return openOrder(product);
 }
 
 async function findCep() {
@@ -161,15 +172,19 @@ async function findCep() {
 async function placeOrder(event) {
   event.preventDefault();
   if (sending) return;
+  const productToBuy = directProduct;
+  const items = productToBuy
+    ? [{ id: productToBuy.id, name: productToBuy.nome, qty: 1 }]
+    : cart;
   sending = true;
-  submit.disabled = true;
+  submit.disabled = orderClose.disabled = true;
   orderStatus.textContent = 'Registrando a encomenda…';
   try {
     const products = await getProducts();
     const quantities = new Map();
-    for (const item of cart) {
+    for (const item of items) {
       const product = products.find(current => item.id === current.id || (!item.id && normalize(item.name) === normalize(current.nome)));
-      if (!product || !available(product)) throw Error(item.name + ' está indisponível para encomenda. Confira seu carrinho.');
+      if (!product || !available(product)) throw Error(item.name + ' está indisponível para encomenda.');
       const quantity = (quantities.get(product.id) || 0) + item.qty;
       if (quantity > 100) throw Error('O limite por encomenda é de 100 unidades por produto.');
       quantities.set(product.id, quantity);
@@ -199,15 +214,17 @@ async function placeOrder(event) {
     orderStatus.append(link);
     link.focus();
     submit.hidden = true;
-    cart = [];
-    storeCart();
-    renderCart();
-    toggleCart(false);
+    if (!productToBuy) {
+      cart = [];
+      storeCart();
+      renderCart();
+      toggleCart(false);
+    }
   } catch (error) {
     orderStatus.textContent = error.message;
   } finally {
     sending = false;
-    submit.disabled = false;
+    submit.disabled = orderClose.disabled = false;
   }
 }
 
@@ -217,20 +234,22 @@ cartClose.addEventListener('click', () => {
   cartButton.focus();
 });
 document.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || cartPanel.hidden || dialog.open) return;
+  if (event.key !== 'Escape' || cartPanel.hidden || document.querySelector('dialog[open]')) return;
   toggleCart(false);
   cartButton.focus();
 });
 document.addEventListener('pointerdown', event => {
-  if (cartPanel.hidden || dialog.open || event.target.closest('#cartPanel, #cartFab, .add-cart')) return;
+  if (cartPanel.hidden || document.querySelector('dialog[open]') || event.target.closest('#cartPanel, #cartFab, .add-cart')) return;
   toggleCart(false);
 });
-checkout.addEventListener('click', openOrder);
-document.getElementById('cancelOrder').addEventListener('click', () => dialog.close());
+checkout.addEventListener('click', () => openOrder());
+orderClose.addEventListener('click', () => dialog.close());
+dialog.addEventListener('cancel', event => { if (sending) event.preventDefault(); });
 document.getElementById('lookup').addEventListener('click', findCep);
 dialog.addEventListener('close', () => {
   orderOpen++;
-  if (cartPanel.hidden) cartButton.focus();
+  if (cartPanel.hidden && !directProduct) cartButton.focus();
+  directProduct = null;
 });
 form.elements.recebimento.addEventListener('change', syncAddress);
 form.elements.data_desejada.addEventListener('change', checkDate);
