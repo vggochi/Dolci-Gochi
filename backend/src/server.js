@@ -29,29 +29,31 @@ app.use(helmet({contentSecurityPolicy:{directives:{
  connectSrc:["'self'", ...(realtimeOrigin ? [realtimeOrigin] : [])]
 }}}));
 
-let storefront;
-function storefrontHtml() {
- storefront ||= readFile(new URL('../public/index.html', import.meta.url), 'utf8')
-   .then(html => html.replace('</body>', '<script src="/catalog-sync.js" defer></script></body>'))
-   .catch(error => { storefront = undefined; throw error; });
- return storefront;
-}
-let logoImage;
-async function logo() {
- logoImage ||= Buffer.from((await storefrontHtml()).match(/class="logo" src="data:image\/png;base64,([^"]+)"/)[1], 'base64');
- return logoImage;
-}
-app.get(['/', '/index.html'], async (_req, res) => {
- res.set('Cache-Control', 'no-cache').type('html').send(await storefrontHtml());
+const publicPath = fileURLToPath(new URL('../public/', import.meta.url));
+const logoPath = fileURLToPath(new URL('../public/vitrine/marca.png', import.meta.url));
+const logo = () => readFile(logoPath);
+
+app.get(['/', '/index.html'], (_req, res) => {
+ res.set('Cache-Control', 'no-cache').sendFile('index.html', { root: publicPath });
 });
-app.get('/marca.png', async (_req, res) => {
- res.set('Cache-Control', 'public, max-age=3600').type('png').send(await logo());
-});
+app.get('/marca.png', (_req, res) => res.sendFile(logoPath, { maxAge: '1h' }));
+
 const require = createRequire(import.meta.url);
+const storefrontFonts = {
+ 'lora.woff2': '@fontsource/lora/files/lora-latin-500-normal.woff2',
+ 'lora-italico.woff2': '@fontsource/lora/files/lora-latin-500-italic.woff2',
+ 'source-sans.woff2': '@fontsource/source-sans-3/files/source-sans-3-latin-400-normal.woff2',
+ 'source-sans-forte.woff2': '@fontsource/source-sans-3/files/source-sans-3-latin-600-normal.woff2'
+};
+app.get('/fontes/:file', (req, res) => {
+ const file = req.params.file;
+ if (!Object.hasOwn(storefrontFonts, file)) return res.sendStatus(404);
+ res.sendFile(require.resolve(storefrontFonts[file]), { maxAge: '1d' });
+});
 app.get('/supabase-browser.js', (_req, res) => {
  res.sendFile(require.resolve('@supabase/supabase-js/dist/umd/supabase.js'), { maxAge: '1h' });
 });
-app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
+app.use(express.static(publicPath));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
 
@@ -114,28 +116,45 @@ app.get('/api/cep/:cep',async(req,res)=>{
 });
 app.post('/api/pedidos',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
  const b=req.body||{}, a=b.endereco;
- const invalid=()=>res.status(400).json({erro:'Confira os dados da encomenda'});
+ const invalid=()=>res.status(400).json({erro:'Confira os dados da encomenda.'});
  if(!txt(b.nome_cliente,120)||!optional(b.telefone,25)||!['entrega','retirada'].includes(b.recebimento)||!optional(b.observacoes,500)||!['pix','dinheiro','cartao','a_combinar'].includes(b.preferencia_pagamento)||!Array.isArray(b.itens)||b.itens.length<1||b.itens.length>30)return invalid();
  if(b.recebimento==='entrega'&&(!a||!['rua','numero','bairro','cidade','uf','cep'].every(k=>txt(a[k],120))||! /^\d{5}-?\d{3}$/.test(a.cep)||!optional(a.complemento,150)||!optional(a.referencia,150)))return invalid();
  if(b.data_desejada!=null&&(!validDate(b.data_desejada)||b.data_desejada<businessDate()))return invalid();
  if(b.horario_desejado!=null&&(!b.data_desejada||!validTime(b.horario_desejado)))return invalid();
  if(b.itens.some(i=>!i||!uuid(i.produto_id)||(i.variacao_id!=null&&!uuid(i.variacao_id))||!Number.isInteger(i.quantidade)||i.quantidade<1||i.quantidade>100||!optional(i.observacoes,300)))return invalid();
- if(new Set(b.itens.map(i=>i.produto_id)).size!==b.itens.length)return res.status(400).json({erro:'Agrupe as quantidades de cada produto'});
+ if(new Set(b.itens.map(i=>i.produto_id)).size!==b.itens.length)return res.status(400).json({erro:'Agrupe as quantidades de cada produto.'});
  const numero=process.env.WHATSAPP_NUMBER;
- if(!/^\d{10,15}$/.test(numero||''))return res.status(503).json({erro:'WhatsApp não configurado'});
+ if(!/^\d{10,15}$/.test(numero||''))return res.status(503).json({erro:'O atendimento pelo WhatsApp está temporariamente indisponível.'});
  const d={nome_cliente:b.nome_cliente,telefone:b.telefone||null,recebimento:b.recebimento,endereco:b.recebimento==='entrega'?Object.fromEntries(['cep','rua','numero','bairro','cidade','uf','complemento','referencia'].map(k=>[k,a[k]||''])):null,data_desejada:b.data_desejada||null,horario_desejado:b.horario_desejado||null,observacoes:b.observacoes||null,preferencia_pagamento:b.preferencia_pagamento,itens:b.itens.map(i=>({produto_id:i.produto_id,variacao_id:i.variacao_id||null,quantidade:i.quantidade,observacoes:i.observacoes||null}))};
- if(!url||!key)return res.status(503).json({erro:'Banco indisponível'});
+ if(!url||!key)return res.status(503).json({erro:'O serviço de encomendas está temporariamente indisponível.'});
  let p;
  try {
   p = await rpc('dolci_criar_pedido', { d });
  } catch (error) {
   if (error.code === 'dolci_data_indisponivel') return res.status(409).json({ erro: 'A data está bloqueada ou sem vagas.' });
   return res.status(!error.dbStatus || error.dbStatus >= 500 ? 503 : 422).json({
-   erro: 'Não foi possível registrar a encomenda. Confira disponibilidade e preços.'
+   erro: 'Não foi possível registrar a encomenda. Confira a disponibilidade e os preços.'
   });
  }
  const brl=n=>Number(n).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
- const msg=['Olá, Dolcigochi! Gostaria de confirmar minha encomenda #'+p.codigo,'Cliente: '+d.nome_cliente,...p.itens.map(i=>i.quantidade+'x '+i.nome+' — '+brl(i.subtotal)+'\n'+Object.values(i.especificacoes||{}).filter(Boolean).join(' / ')+(i.observacoes?'\nObs: '+i.observacoes:'')),'Subtotal: '+brl(p.subtotal),'Recebimento: '+d.recebimento,...(d.endereco?[Object.values(d.endereco).filter(Boolean).join(', '),'Taxa de entrega: a combinar']:[]),'Data: '+(d.data_desejada||'a combinar'),'Horário: '+(d.horario_desejado||'a combinar'),'Pagamento: '+d.preferencia_pagamento,'Observações: '+(d.observacoes||'nenhuma'),'Aguardo confirmação!'].join('\n');
+ const pagamento = { pix: 'Pix', dinheiro: 'Dinheiro', cartao: 'Cartão', a_combinar: 'A combinar' };
+ const horario = d.horario_desejado || 'A combinar';
+ const data = d.data_desejada?.split('-').reverse().join('/') || 'A combinar';
+ const msg = [
+  'Olá, Dolci Gochi! Gostaria de confirmar minha encomenda nº ' + p.codigo + '.',
+  'Cliente: ' + d.nome_cliente,
+  ...p.itens.flatMap(item => [
+   item.quantidade + ' × ' + item.nome + ' — ' + brl(item.subtotal),
+   Object.values(item.especificacoes || {}).filter(Boolean).join(' / '),
+   item.observacoes && 'Observações do item: ' + item.observacoes
+  ].filter(Boolean)),
+  'Subtotal: ' + brl(p.subtotal),
+  'Recebimento: ' + (d.recebimento === 'entrega' ? 'Entrega' : 'Retirada'),
+  ...(d.endereco ? [Object.values(d.endereco).filter(Boolean).join(', '), 'Taxa de entrega: a combinar'] : []),
+  'Data: ' + data, 'Horário: ' + horario, 'Pagamento: ' + pagamento[d.preferencia_pagamento],
+  ...(d.observacoes ? ['Observações: ' + d.observacoes] : []),
+  'Aguardo a confirmação. Agradeço desde já.'
+ ].join('\n');
  res.status(201).json({codigo:p.codigo,subtotal:p.subtotal,status:'aguardando_confirmacao',whatsapp_url:'https://wa.me/'+numero+'?text='+encodeURIComponent(msg)});
 });
 
