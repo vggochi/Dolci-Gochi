@@ -116,7 +116,8 @@ app.patch('/api/admin/pedidos/:id',async(req,res)=>{
  if(!rows.length)return res.sendStatus(404);res.json(rows[0]);
 });
 app.post('/api/auth/login',rateLimit({windowMs:60000,limit:5}),async(req,res)=>{
- const {email,senha}=req.body||{};
+ const {email:login,senha}=req.body||{};
+ const email=typeof login==='string'&&login.trim().toLowerCase()==='admin'?'admin@dolcigochi.com':login;
  if(!txt(email,254)||!txt(senha,256))return res.sendStatus(400);
  const pk=process.env.SUPABASE_PUBLISHABLE_KEY;
  if(!pk)return res.status(503).json({erro:'Autenticação não configurada'});
