@@ -168,10 +168,17 @@
     <div class="product-dialog-layout">
       <div class="product-gallery">
         <div class="product-preview">
-          <img id="product-image" alt="" width="600" height="600" decoding="async" hidden>
+          <img id="product-image" alt="" width="600" height="600" decoding="async" aria-hidden="true">
+          <img alt="" width="600" height="600" decoding="async" aria-hidden="true">
           <p id="product-no-image" hidden>Foto indisponível.</p>
         </div>
-        <div class="product-thumbnails" id="product-thumbnails" role="group" aria-label="Fotos do produto" hidden></div>
+        <div class="product-story" id="product-story" hidden>
+          <span id="product-photo-label"></span>
+          <div class="product-story-progress" id="product-photo-progress" aria-hidden="true"></div>
+          <button class="product-story-play" id="product-photo-play" type="button" aria-label="Pausar fotos" aria-pressed="false">
+            <span class="play-state" aria-hidden="true"></span>
+          </button>
+        </div>
       </div>
       <div class="product-dialog-copy">
         <p class="product-category" id="product-category" hidden></p>

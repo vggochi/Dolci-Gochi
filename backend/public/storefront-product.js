@@ -10,9 +10,15 @@ const favoritesClose = document.getElementById('favorites-close');
 const favoritesList = document.getElementById('favorites-list');
 const favoritesEmpty = document.getElementById('favorites-empty');
 const favoritesCount = document.getElementById('favoritesCount');
-const preview = document.getElementById('product-image');
+const previewImages = [...details.querySelectorAll('.product-preview img')];
 const noImage = document.getElementById('product-no-image');
-const thumbnails = document.getElementById('product-thumbnails');
+const story = document.getElementById('product-story');
+const photoLabel = document.getElementById('product-photo-label');
+const photoProgress = document.getElementById('product-photo-progress');
+const photoPlay = document.getElementById('product-photo-play');
+const checkout = document.getElementById('order-dialog');
+const motion = matchMedia('(prefers-reduced-motion: reduce)');
+const photoDuration = 5200;
 const buy = document.getElementById('product-buy');
 const add = document.getElementById('product-add');
 const favorite = document.getElementById('product-favorite');
@@ -22,7 +28,8 @@ const angles = new Map(Object.values(photos).filter(images => images.length === 
   .flatMap(([whole, cut]) => [[whole, 'Inteiro'], [cut, 'Cortado']]));
 
 let products, currentProduct, detailOpener;
-let gallery = [], photoIndex = 0;
+let gallery = [], photoIndex = 0, photoRequest = 0, loadingPhoto = false;
+let playbackChoice, remaining = photoDuration, started, nextPhotoTimer, progressAnimation;
 let favoriteIds = readFavorites();
 
 function readFavorites() {
@@ -141,39 +148,89 @@ function makeGallery(product) {
   return [...views, ...other.map((source, index) => ({ source, label: 'Foto ' + (views.length + index + 1) }))];
 }
 
-function showPhoto(index) {
-  photoIndex = index;
-  const photo = gallery[index];
-  preview.hidden = !photo;
-  noImage.hidden = Boolean(photo);
-  if (photo) {
-    preview.alt = currentProduct.nome + ' — ' + photo.label.toLocaleLowerCase('pt-BR');
-    preview.src = photo.source;
-  } else {
-    preview.removeAttribute('src');
-  }
-  for (const [i, button] of [...thumbnails.children].entries()) {
-    button.setAttribute('aria-pressed', String(i === index));
-  }
+function pauseRotation() {
+  if (started === undefined) return;
+  remaining = Math.max(0, remaining - (performance.now() - started));
+  started = undefined;
+  clearTimeout(nextPhotoTimer);
+  progressAnimation?.pause();
 }
 
-function renderGallery(index = 0) {
-  thumbnails.replaceChildren(...gallery.map((photo, i) => {
-    const button = element('button', null, 'product-thumbnail');
-    button.type = 'button';
-    const image = element('img');
-    image.alt = '';
-    image.width = 56;
-    image.height = 48;
-    image.loading = 'lazy';
-    image.src = photo.source;
-    image.addEventListener('error', () => { image.hidden = true; }, { once: true });
-    button.append(image, element('span', photo.label));
-    button.addEventListener('click', () => showPhoto(i));
-    return button;
+function syncRotation() {
+  const paused = playbackChoice ?? motion.matches;
+  photoPlay.setAttribute('aria-pressed', String(paused));
+  photoPlay.setAttribute('aria-label', paused ? 'Reproduzir fotos' : 'Pausar fotos');
+  if (paused || loadingPhoto || gallery.length < 2 || !details.open || document.hidden || checkout.open) {
+    pauseRotation();
+    return;
+  }
+  if (started !== undefined) return;
+
+  progressAnimation?.cancel();
+  if (!motion.matches) {
+    const progress = photoProgress.children[photoIndex].firstElementChild;
+    progressAnimation = progress.animate(
+      [{ scale: (1 - remaining / photoDuration) + ' 1' }, { scale: '1 1' }],
+      { duration: remaining, fill: 'forwards' }
+    );
+  }
+  started = performance.now();
+  nextPhotoTimer = setTimeout(() => showPhoto((photoIndex + 1) % gallery.length), remaining);
+}
+
+function renderProgress() {
+  photoProgress.replaceChildren(...gallery.map(() => {
+    const track = element('span');
+    track.append(element('span'));
+    return track;
   }));
-  thumbnails.hidden = gallery.length <= 1;
-  showPhoto(index);
+  story.hidden = gallery.length < 2;
+}
+
+async function showPhoto(index) {
+  pauseRotation();
+  if (!details.open) return;
+  const request = ++photoRequest;
+  const photo = gallery[index];
+  const previous = previewImages.find(image => image.classList.contains('is-current'));
+
+  if (!photo) {
+    previous?.classList.remove('is-current');
+    previous?.setAttribute('aria-hidden', 'true');
+    noImage.hidden = false;
+    loadingPhoto = false;
+    return;
+  }
+
+  loadingPhoto = true;
+  const next = previewImages.find(image => image !== previous);
+  next.src = photo.source;
+  try {
+    await next.decode();
+  } catch {
+    if (request !== photoRequest || !details.open) return;
+    gallery.splice(index, 1);
+    renderProgress();
+    showPhoto(index < gallery.length ? index : 0);
+    return;
+  }
+
+  if (request !== photoRequest || !details.open) return;
+  previous?.classList.remove('is-current');
+  previous?.setAttribute('aria-hidden', 'true');
+  next.alt = currentProduct.nome + ' — ' + photo.label.toLocaleLowerCase('pt-BR');
+  next.removeAttribute('aria-hidden');
+  next.classList.add('is-current');
+  noImage.hidden = true;
+  photoLabel.textContent = photo.label;
+  photoIndex = index;
+  progressAnimation?.cancel();
+  for (const [position, track] of [...photoProgress.children].entries()) {
+    track.classList.toggle('is-complete', position < index);
+  }
+  remaining = photoDuration;
+  loadingPhoto = false;
+  syncRotation();
 }
 
 function fillProduct(product, canPurchase) {
@@ -198,8 +255,17 @@ export function openProduct(product) {
   currentProduct = product;
   gallery = makeGallery(product);
   fillProduct(product, available(product));
-  renderGallery();
+  playbackChoice = undefined;
+  remaining = photoDuration;
+  for (const image of previewImages) {
+    image.classList.remove('is-current');
+    image.setAttribute('aria-hidden', 'true');
+  }
+  noImage.hidden = true;
+  photoLabel.textContent = '';
+  renderProgress();
   details.showModal();
+  showPhoto(0);
 }
 
 export function updateProducts(catalog) {
@@ -214,24 +280,21 @@ export function updateProducts(catalog) {
     if (JSON.stringify(updated) !== JSON.stringify(gallery)) {
       const active = gallery[photoIndex]?.source;
       gallery = updated;
-      renderGallery(Math.max(0, gallery.findIndex(photo => photo.source === active)));
+      renderProgress();
+      showPhoto(Math.max(0, gallery.findIndex(photo => photo.source === active)));
     }
   }
 }
 
-preview.addEventListener('error', () => {
-  if (gallery[photoIndex]?.source !== preview.getAttribute('src')) return;
-  gallery.splice(photoIndex, 1);
-  renderGallery(Math.max(0, Math.min(photoIndex, gallery.length - 1)));
+photoPlay.addEventListener('click', () => {
+  playbackChoice = !(playbackChoice ?? motion.matches);
+  syncRotation();
 });
-
-thumbnails.addEventListener('keydown', event => {
-  if (!['ArrowLeft', 'ArrowRight'].includes(event.key) || gallery.length <= 1) return;
-  event.preventDefault();
-  const direction = event.key === 'ArrowLeft' ? -1 : 1;
-  const index = (photoIndex + direction + gallery.length) % gallery.length;
-  showPhoto(index);
-  thumbnails.children[index].focus();
+checkout.addEventListener('close', syncRotation);
+document.addEventListener('visibilitychange', syncRotation);
+motion.addEventListener('change', () => {
+  playbackChoice = undefined;
+  syncRotation();
 });
 
 add.addEventListener('click', () => {
@@ -240,13 +303,18 @@ add.addEventListener('click', () => {
   feedback.textContent = added ? 'Produto adicionado ao carrinho.' : 'O carrinho já contém o limite de unidades deste produto.';
 });
 buy.addEventListener('click', () => {
-  if (!buy.disabled && currentProduct) buyProduct(currentProduct);
+  if (buy.disabled || !currentProduct) return;
+  buyProduct(currentProduct);
+  syncRotation();
 });
 favorite.addEventListener('click', () => {
   if (currentProduct) toggleFavorite(currentProduct);
 });
 productClose.addEventListener('click', () => details.close());
 details.addEventListener('close', () => {
+  pauseRotation();
+  progressAnimation?.cancel();
+  photoRequest++;
   if (detailOpener?.isConnected) detailOpener.focus();
   else if (favorites.open) favoritesClose.focus();
 });
