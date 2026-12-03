@@ -1,3 +1,4 @@
+import {readFile} from 'node:fs/promises';
 import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import express from 'express';
@@ -5,6 +6,7 @@ import helmet from 'helmet';
 import {rateLimit} from 'express-rate-limit';
 const app=express();
 app.use(helmet({contentSecurityPolicy:{directives:{scriptSrc:["'self'","'unsafe-inline'"],scriptSrcAttr:["'unsafe-inline'"],imgSrc:["'self'","data:","https:"],mediaSrc:["'self'","data:","blob:"],connectSrc:["'self'"]}}}));
+app.get(['/', '/index.html'],async(req,res)=>{const html=await readFile(new URL('../public/index.html',import.meta.url),'utf8');res.set('Cache-Control','no-cache').type('html').send(html.replace('</body>','<script src="/catalog-sync.js" defer></script></body>'));});
 app.use(express.static(fileURLToPath(new URL('../public/',import.meta.url))));
 app.use(express.json({limit:'32kb'}));
 app.use('/api',rateLimit({windowMs:60000,limit:120}));
